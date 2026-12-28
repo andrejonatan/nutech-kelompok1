@@ -1,0 +1,14 @@
+---
+# Global variables for NuTech Kelompok 1
+project_name: nutech-kelompok1
+deploy_dir: /opt/nutech-kelompok1
+timezone: Asia/Jakarta
+
+docker_packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-compose-plugin

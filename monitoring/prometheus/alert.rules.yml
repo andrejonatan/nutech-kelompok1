@@ -1,0 +1,38 @@
+groups:
+  - name: nutech_app_alerts
+    rules:
+      - alert: AppInstanceDown
+        expr: up{job="nutech-app"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Aplikasi NuTech Digital tidak dapat dijangkau"
+          description: "Target {{ $labels.instance }} down selama lebih dari 1 menit."
+
+      - alert: HighHttp5xxErrorRate
+        expr: |
+          (
+            sum(rate(http_errors_total{error_class="5xx"}[5m]))
+            /
+            clamp_min(sum(rate(http_requests_total[5m])), 0.001)
+          ) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Tingkat error HTTP 5xx tinggi (> 5%)"
+          description: "Error rate 5xx melebihi 5% dalam 5 menit terakhir."
+
+      - alert: HighP95Latency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 1.0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latency P95 aplikasi melebihi 1 detik"
+          description: "Response time P95 saat ini {{ $value }} detik."
