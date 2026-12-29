@@ -1,0 +1,29 @@
+groups:
+  - name: nutech_basic_alerts
+    rules:
+      - alert: BackendDown
+        expr: up{job="nutech-app"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backend nutech-app down"
+          description: "Target {{ $labels.instance }} tidak merespons selama lebih dari 30 detik."
+
+      - alert: HighMemoryUsage
+        expr: nutech_process_resident_memory_bytes > 524288000
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Penggunaan memori backend tinggi (> 500 MB)"
+          description: "Resident memory backend saat ini {{ $value }} bytes selama lebih dari 2 menit."
+
+      - alert: HighCpuUsage
+        expr: rate(nutech_process_cpu_seconds_total[1m]) > 0.8
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Penggunaan CPU backend tinggi (> 80%)"
+          description: "Penggunaan CPU backend rata-rata {{ $value }} core selama lebih dari 2 menit."
