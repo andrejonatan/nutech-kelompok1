@@ -6,7 +6,7 @@ Repository infrastruktur DevOps untuk platform **NuTech Digital** (*Catatan: sou
 
 ## 1. Arsitektur Sistem
 
-- **Reverse Proxy:** Nginx (`nginx/nginx.conf`) meneruskan trafik HTTP (`:80`) ke container aplikasi (`app:5000`).
+- **Reverse Proxy:** Nginx (`nginx/nginx.conf`) meneruskan trafik HTTP (`:80`) ke container aplikasi (`app:3000`).
 - **Application & Database:** Stack Docker Compose (`docker-compose.yml`) menjalankan `app`, `db` (PostgreSQL 16), `nginx`, dan `prometheus`.
 - **Configuration Management & Deployment:** Ansible (`ansible/provision.yml` & `ansible/deploy.yml`) mengelola instalasi dependensi server dan deployment staging/production.
 - **Monitoring & Alerting:** Prometheus (`monitoring/prometheus/`), Alertmanager (`monitoring/alertmanager/`), dan Grafana (`monitoring/grafana/` dengan dashboard 8 panel).
