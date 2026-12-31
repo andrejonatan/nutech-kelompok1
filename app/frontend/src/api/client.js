@@ -1,4 +1,4 @@
-const RAW_API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
+const RAW_API_BASE = (import.meta.env?.VITE_API_URL || '/api').replace(/\/$/, '');
 
 const ENDPOINTS = Object.freeze({
   REGISTER: '/auth/register',
