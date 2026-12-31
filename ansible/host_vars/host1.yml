@@ -1,8 +1,5 @@
 ---
 # Host-specific variables for host1
-app_port: 5000
 nginx_port: 80
-db_name: nutech_digital
 db_host: db
 db_port: 5432
-log_level: info
