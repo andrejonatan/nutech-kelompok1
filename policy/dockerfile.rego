@@ -2,8 +2,13 @@
 
 import rego.v1
 
+is_dockerfile if {
+    is_array(input)
+}
+
 # 1. Melarang penggunaan tag :latest pada instruksi FROM
 deny contains msg if {
+    is_dockerfile
     some i
     input[i].Cmd == "from"
     val := split(input[i].Value[0], ":")
@@ -14,6 +19,7 @@ deny contains msg if {
 
 # 2. Melarang penggunaan FROM tanpa tag versi eksplisit (kecuali 'scratch')
 deny contains msg if {
+    is_dockerfile
     some i
     input[i].Cmd == "from"
     image := input[i].Value[0]
@@ -39,6 +45,7 @@ uses_unprivileged_image if {
 }
 
 deny contains msg if {
+    is_dockerfile
     not has_non_root_user
     not uses_unprivileged_image
     msg := "Dockerfile wajib menjalankan container dengan USER non-root (atau menggunakan base image unprivileged)."
@@ -46,6 +53,7 @@ deny contains msg if {
 
 # 4. Melarang USER root eksplisit
 deny contains msg if {
+    is_dockerfile
     some i
     input[i].Cmd == "user"
     user := lower(input[i].Value[0])
@@ -60,12 +68,14 @@ has_healthcheck if {
 }
 
 deny contains msg if {
+    is_dockerfile
     not has_healthcheck
     msg := "Dockerfile wajib memiliki instruksi HEALTHCHECK."
 }
 
 # 6. Melarang instruksi ADD (disarankan gunakan COPY)
 deny contains msg if {
+    is_dockerfile
     some i
     input[i].Cmd == "add"
     msg := "Hindari instruksi 'ADD'. Gunakan 'COPY' untuk menyalin file lokal secara aman."
