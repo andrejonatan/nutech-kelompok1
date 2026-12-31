@@ -43,7 +43,7 @@ function requireNonEmptyString(raw, fieldName, maxLen = 255) {
 
 function validateEmail(raw) {
   const email = requireNonEmptyString(raw, 'email', 150).toLowerCase();
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const emailRegex = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
   if (!emailRegex.test(email)) {
     throw new AppError(400, 'Invalid email format');
   }

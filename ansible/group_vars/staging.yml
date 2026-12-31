@@ -1,0 +1,6 @@
+---
+deploy_env: staging
+app_port: 3000
+app_version: latest
+db_name: nutech_digital_staging
+log_level: debug
