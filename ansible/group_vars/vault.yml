@@ -1,6 +1,0 @@
----
-# Template Ansible Vault — enkripsi file ini sebelum commit ke repository produksi:
-#   ansible-vault encrypt ansible/group_vars/vault.yml
-vault_postgres_user: nutech_user
-vault_postgres_password: CHANGE_ME_BEFORE_VAULT_ENCRYPT
-vault_jwt_secret: CHANGE_ME_TO_LONG_RANDOM_SECRET
