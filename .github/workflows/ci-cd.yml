@@ -1,0 +1,77 @@
+﻿name: NuTech DevSecOps CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - develop
+  pull_request:
+    branches:
+      - main
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build & Test (${{ matrix.component }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: backend
+            working-directory: app/backend
+            artifact-name: backend-coverage-report
+            artifact-path: app/backend/coverage
+          - component: frontend
+            working-directory: app/frontend
+            artifact-name: frontend-dist-build
+            artifact-path: app/frontend/dist
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies (${{ matrix.component }})
+        working-directory: ${{ matrix.working-directory }}
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --ignore-scripts
+          else
+            npm install --ignore-scripts
+          fi
+
+      - name: Run lint (${{ matrix.component }})
+        working-directory: ${{ matrix.working-directory }}
+        run: npm run lint --if-present
+
+      - name: Run unit tests (${{ matrix.component }})
+        if: matrix.component == 'backend'
+        working-directory: ${{ matrix.working-directory }}
+        env:
+          NODE_ENV: test
+        run: npm test
+
+      - name: Build production bundle (${{ matrix.component }})
+        if: matrix.component == 'frontend'
+        working-directory: ${{ matrix.working-directory }}
+        run: npm run build
+
+      - name: Upload build and test artifact (${{ matrix.component }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact-name }}
+          path: ${{ matrix.artifact-path }}
+          if-no-files-found: warn
+          retention-days: 7
