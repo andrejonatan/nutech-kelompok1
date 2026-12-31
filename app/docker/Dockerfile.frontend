@@ -11,6 +11,8 @@ RUN npm run build
 # --- STAGE 2: PRODUCTION ---
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS production
 
+USER 101
+
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 EXPOSE 8080
