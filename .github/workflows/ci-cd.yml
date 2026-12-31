@@ -1,4 +1,4 @@
-﻿name: NuTech DevSecOps CI/CD Pipeline
+name: NuTech DevSecOps CI/CD Pipeline
 
 on:
   push:
@@ -45,12 +45,7 @@ jobs:
 
       - name: Install dependencies (${{ matrix.component }})
         working-directory: ${{ matrix.working-directory }}
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci --ignore-scripts
-          else
-            npm install --ignore-scripts
-          fi
+        run: npm ci --ignore-scripts
 
       - name: Run lint (${{ matrix.component }})
         working-directory: ${{ matrix.working-directory }}
@@ -73,5 +68,110 @@ jobs:
         with:
           name: ${{ matrix.artifact-name }}
           path: ${{ matrix.artifact-path }}
+          if-no-files-found: warn
+          retention-days: 7
+
+  secret-and-sast:
+    name: Secret Scan (Gitleaks) & SAST (SonarCloud)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks secret scan
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/repo" \
+            ghcr.io/gitleaks/gitleaks:latest \
+            detect --source="/repo" --verbose --redact \
+            --report-format json \
+            --report-path /repo/gitleaks-report.json
+
+      - name: Upload Gitleaks report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-secret-report
+          path: gitleaks-report.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Check SonarCloud token availability
+        id: check-sonar
+        env:
+          SONAR_TOKEN_CHECK: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "$SONAR_TOKEN_CHECK" ]; then
+            echo "has_sonar=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_sonar=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::SONAR_TOKEN secret belum diset; SonarCloud tetap berjalan otomatis melalui GitHub App pada Pull Request."
+          fi
+
+      - name: Run SonarCloud SAST scan
+        if: steps.check-sonar.outputs.has_sonar == 'true'
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+        with:
+          args: >
+            -Dsonar.organization=andrejonatan
+            -Dsonar.projectKey=andrejonatan_nutech-kelompok1
+            -Dsonar.sources=app/backend/src,app/frontend/src
+
+  container-security:
+    name: Container Build & Trivy Security Scan
+    runs-on: ubuntu-latest
+    needs: build-and-test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build production Docker images
+        run: |
+          docker build --target production -f app/docker/Dockerfile.backend -t nutech-backend:${{ github.sha }} ./app/backend
+          docker build --target production -f app/docker/Dockerfile.frontend -t nutech-frontend:${{ github.sha }} ./app/frontend
+
+      - name: Scan Backend image with Trivy (HIGH, CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'nutech-backend:${{ github.sha }}'
+          format: 'table'
+          exit-code: '0'
+          ignore-unfixed: true
+          severity: 'HIGH,CRITICAL'
+          output: 'trivy-backend-report.txt'
+
+      - name: Scan Frontend image with Trivy (HIGH, CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'nutech-frontend:${{ github.sha }}'
+          format: 'table'
+          exit-code: '0'
+          ignore-unfixed: true
+          severity: 'HIGH,CRITICAL'
+          output: 'trivy-frontend-report.txt'
+
+      - name: Print Trivy scan summary
+        run: |
+          echo "=== TRIVY BACKEND REPORT ==="
+          cat trivy-backend-report.txt
+          echo "=== TRIVY FRONTEND REPORT ==="
+          cat trivy-frontend-report.txt
+
+      - name: Upload Trivy security reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-container-reports
+          path: |
+            trivy-backend-report.txt
+            trivy-frontend-report.txt
           if-no-files-found: warn
           retention-days: 7
