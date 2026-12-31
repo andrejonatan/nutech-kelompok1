@@ -1,0 +1,13 @@
+title = "GitLeaks Configuration for nutech-kelompok1"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Global allowlist for non-secret files"
+paths = [
+    '''package-lock\.json$''',
+    '''\.gitleaks\.toml$''',
+    '''\.pre-commit-config\.yaml$''',
+    '''node_modules/''',
+]
