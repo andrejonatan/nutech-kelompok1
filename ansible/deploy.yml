@@ -5,9 +5,22 @@
 
   vars:
     project_dir: "{{ playbook_dir }}/.."
-    compose_file: "docker-compose.yml"
+    compose_file: docker-compose.yml
 
   tasks:
+    - name: Verify deployment variables
+      ansible.builtin.assert:
+        that:
+          - deploy_env is defined
+          - app_port is defined
+          - app_version is defined
+          - db_name is defined
+          - vault_postgres_user is defined
+          - vault_postgres_password is defined
+          - vault_jwt_secret is defined
+          - vault_grafana_admin_user is defined
+          - vault_grafana_admin_password is defined
+
     - name: Verify docker-compose.yml exists
       ansible.builtin.stat:
         path: "{{ project_dir }}/{{ compose_file }}"
@@ -15,27 +28,25 @@
 
     - name: Fail if docker-compose.yml is missing
       ansible.builtin.fail:
-        msg: "File {{ compose_file }} tidak ditemukan di {{ project_dir }}"
+        msg: "File docker-compose.yml tidak ditemukan."
       when: not compose_stat.stat.exists
 
-    - name: Verify .env file exists
-      ansible.builtin.stat:
-        path: "{{ project_dir }}/.env"
-      register: env_stat
-
-    - name: Copy .env from .env.example if not present
-      ansible.builtin.copy:
-        src: "{{ project_dir }}/app/.env.example"
+    - name: Generate secure environment file
+      ansible.builtin.template:
+        src: templates/nutech.env.j2
         dest: "{{ project_dir }}/.env"
         mode: "0600"
-      when: not env_stat.stat.exists
+      no_log: true
 
     - name: Build and start NuTech Docker Compose stack
       ansible.builtin.command:
         cmd: docker compose -f {{ compose_file }} up -d --build
         chdir: "{{ project_dir }}"
       register: compose_up
-      changed_when: "'Started' in compose_up.stderr or 'Created' in compose_up.stderr or 'Recreated' in compose_up.stderr"
+      changed_when: >
+        'Started' in compose_up.stderr or
+        'Created' in compose_up.stderr or
+        'Recreated' in compose_up.stderr
 
     - name: Check running containers status
       ansible.builtin.command:
