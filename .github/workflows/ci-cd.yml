@@ -113,15 +113,18 @@ jobs:
 
       - name: Run SonarCloud SAST scan
         if: steps.check-sonar.outputs.has_sonar == 'true'
-        uses: SonarSource/sonarqube-scan-action@v5
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: https://sonarcloud.io
-        with:
-          args: >
-            -Dsonar.organization=andrejonatan
-            -Dsonar.projectKey=andrejonatan_nutech-kelompok1
+        run: |
+          docker run --rm \
+            -e SONAR_HOST_URL="https://sonarcloud.io" \
+            -e SONAR_TOKEN="$SONAR_TOKEN" \
+            -e GITHUB_TOKEN="$GITHUB_TOKEN" \
+            -v "${{ github.workspace }}:/usr/src" \
+            sonarsource/sonar-scanner-cli:latest \
+            -Dsonar.organization=andrejonatan \
+            -Dsonar.projectKey=andrejonatan_nutech-kelompok1 \
             -Dsonar.sources=app/backend/src,app/frontend/src
 
   container-security:
@@ -139,24 +142,26 @@ jobs:
           docker build --target production -f app/docker/Dockerfile.frontend -t nutech-frontend:${{ github.sha }} ./app/frontend
 
       - name: Scan Backend image with Trivy (HIGH, CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: 'nutech-backend:${{ github.sha }}'
-          format: 'table'
-          exit-code: '0'
-          ignore-unfixed: true
-          severity: 'HIGH,CRITICAL'
-          output: 'trivy-backend-report.txt'
+        run: |
+          docker save -o "${{ runner.temp }}/nutech-backend.tar" "nutech-backend:${{ github.sha }}"
+          docker run --rm \
+            -v "${{ runner.temp }}:/scan:ro" \
+            aquasec/trivy:latest \
+            image --input /scan/nutech-backend.tar \
+            --no-progress --format table --exit-code 0 \
+            --ignore-unfixed --severity HIGH,CRITICAL > trivy-backend-report.txt
+          rm -f "${{ runner.temp }}/nutech-backend.tar"
 
       - name: Scan Frontend image with Trivy (HIGH, CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: 'nutech-frontend:${{ github.sha }}'
-          format: 'table'
-          exit-code: '0'
-          ignore-unfixed: true
-          severity: 'HIGH,CRITICAL'
-          output: 'trivy-frontend-report.txt'
+        run: |
+          docker save -o "${{ runner.temp }}/nutech-frontend.tar" "nutech-frontend:${{ github.sha }}"
+          docker run --rm \
+            -v "${{ runner.temp }}:/scan:ro" \
+            aquasec/trivy:latest \
+            image --input /scan/nutech-frontend.tar \
+            --no-progress --format table --exit-code 0 \
+            --ignore-unfixed --severity HIGH,CRITICAL > trivy-frontend-report.txt
+          rm -f "${{ runner.temp }}/nutech-frontend.tar"
 
       - name: Print Trivy scan summary
         run: |
@@ -184,17 +189,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install Checkov
-        run: pip install --no-cache-dir checkov
-
       - name: Run Checkov IaC scan (app/docker & ansible)
         run: |
-          checkov -d app/docker -d ansible --soft-fail --compact --output cli | tee checkov-report.txt
+          docker run --rm \
+            -v "${{ github.workspace }}:/repo:ro" \
+            bridgecrew/checkov:latest \
+            -d /repo/app/docker -d /repo/ansible \
+            --soft-fail --compact --output cli | tee checkov-report.txt
 
       - name: Upload Checkov report
         if: always()
