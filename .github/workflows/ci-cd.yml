@@ -175,3 +175,132 @@ jobs:
             trivy-frontend-report.txt
           if-no-files-found: warn
           retention-days: 7
+
+  iac-and-compliance:
+    name: IaC Scan (Checkov) & Policy (Conftest/OPA)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Checkov
+        run: pip install --no-cache-dir checkov
+
+      - name: Run Checkov IaC scan (app/docker & ansible)
+        run: |
+          checkov -d app/docker -d ansible --soft-fail --compact --output cli | tee checkov-report.txt
+
+      - name: Upload Checkov report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checkov-iac-report
+          path: checkov-report.txt
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Check OPA/Conftest policy availability
+        id: check-policy
+        run: |
+          if [ -d "policy" ] && [ -n "$(find policy -name '*.rego' -print -quit)" ]; then
+            echo "has_policy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_policy=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Folder policy/ (.rego) belum tersedia di repo; step Conftest/OPA otomatis dilewati hingga PR tim Compliance masuk."
+          fi
+
+      - name: Run Conftest (OPA) policy scan
+        if: steps.check-policy.outputs.has_policy == 'true'
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/project" \
+            openpolicyagent/conftest:latest \
+            test --policy /project/policy \
+            /project/docker-compose.yml \
+            /project/app/docker/Dockerfile.backend \
+            /project/app/docker/Dockerfile.frontend | tee conftest-report.txt
+
+      - name: Upload Conftest report
+        if: always() && steps.check-policy.outputs.has_policy == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: conftest-policy-report
+          path: conftest-report.txt
+          if-no-files-found: warn
+          retention-days: 7
+
+  dast-scan:
+    name: Lightweight DAST & Security Headers Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate security headers in nginx/nginx.conf
+        run: |
+          {
+            echo "=== NuTech Nginx Security Headers Check ==="
+            echo "Target: nginx/nginx.conf"
+            echo ""
+            for directive in \
+              "server_tokens off" \
+              "X-Content-Type-Options" \
+              "X-Frame-Options" \
+              "Referrer-Policy" \
+              "Content-Security-Policy" \
+              "Permissions-Policy" \
+              "Strict-Transport-Security"; do
+              if grep -qi "$directive" nginx/nginx.conf; then
+                echo "[PASS] $directive"
+              else
+                echo "[WARN] $directive (tidak ditemukan di nginx.conf)"
+              fi
+            done
+          } | tee dast-headers-report.txt
+
+      - name: Upload security headers report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dast-security-headers-report
+          path: dast-headers-report.txt
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Check live DAST target URL availability
+        id: check-dast
+        env:
+          TARGET_URL: ${{ vars.DAST_TARGET_URL }}
+        run: |
+          if [ -n "$TARGET_URL" ]; then
+            echo "has_target=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_target=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Variable repo DAST_TARGET_URL belum diset; OWASP ZAP Baseline otomatis dilewati (validasi header nginx.conf tetap dijalankan)."
+          fi
+
+      - name: Run OWASP ZAP Baseline scan
+        if: steps.check-dast.outputs.has_target == 'true'
+        env:
+          TARGET_URL: ${{ vars.DAST_TARGET_URL }}
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t "$TARGET_URL" -I -r zap-baseline-report.html
+
+      - name: Upload OWASP ZAP Baseline report
+        if: always() && steps.check-dast.outputs.has_target == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-baseline-report
+          path: zap-baseline-report.html
+          if-no-files-found: warn
+          retention-days: 7
