@@ -1,30 +1,68 @@
-const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
+const RAW_API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
+
+const ENDPOINTS = Object.freeze({
+  REGISTER: '/auth/register',
+  LOGIN: '/auth/login',
+  PRODUCTS: '/products',
+  ORDERS: '/orders',
+});
+
+let authToken = null;
+let authUser = null;
 
 function getToken() {
-  return localStorage.getItem('nutech_token');
+  return authToken;
 }
 
 export function setAuthSession(token, user) {
-  localStorage.setItem('nutech_token', token);
-  localStorage.setItem('nutech_user', JSON.stringify(user));
+  authToken = typeof token === 'string' && token.trim() ? token.trim() : null;
+  authUser = user && typeof user === 'object' ? { ...user } : null;
 }
 
 export function clearAuthSession() {
-  localStorage.removeItem('nutech_token');
-  localStorage.removeItem('nutech_user');
+  authToken = null;
+  authUser = null;
 }
 
 export function getSavedUser() {
-  const raw = localStorage.getItem('nutech_user');
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
+  return authUser;
 }
 
-async function request(path, options = {}) {
+function parseResourceId(id) {
+  const numericId = Number(id);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error('Invalid resource ID');
+  }
+  return String(numericId);
+}
+
+function buildSafeUrl(endpoint, resourceId = null, query = null) {
+  const baseUrl =
+    RAW_API_BASE.startsWith('http://') || RAW_API_BASE.startsWith('https://')
+      ? new URL(RAW_API_BASE)
+      : new URL(RAW_API_BASE, globalThis.location.origin);
+
+  const basePath = baseUrl.pathname.replace(/\/$/, '');
+  const idSuffix =
+    resourceId === null ? '' : `/${encodeURIComponent(parseResourceId(resourceId))}`;
+  const targetUrl = new URL(`${basePath}${endpoint}${idSuffix}`, baseUrl.origin);
+
+  if (targetUrl.origin !== baseUrl.origin || !targetUrl.pathname.startsWith(`${basePath}/`)) {
+    throw new Error('Blocked unsafe API request URL');
+  }
+
+  if (query) {
+    for (const [key, value] of Object.entries(query)) {
+      if (typeof value === 'string' && value.trim()) {
+        targetUrl.searchParams.set(key, value.trim());
+      }
+    }
+  }
+
+  return targetUrl.toString();
+}
+
+async function request(endpoint, options = {}, resourceId = null, query = null) {
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers || {}),
@@ -35,7 +73,8 @@ async function request(path, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
+  const safeUrl = buildSafeUrl(endpoint, resourceId, query);
+  const response = await fetch(safeUrl, {
     ...options,
     headers,
   });
@@ -48,20 +87,23 @@ async function request(path, options = {}) {
 }
 
 export const api = {
-  register: (payload) => request('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
-  login: (payload) => request('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
-  getProducts: (search = '', category = '') => {
-    const params = new URLSearchParams();
-    if (search.trim()) params.set('search', search.trim());
-    if (category.trim()) params.set('category', category.trim());
-    const qs = params.toString();
-    return request(`/products${qs ? `?${qs}` : ''}`);
-  },
-  createProduct: (payload) => request('/products', { method: 'POST', body: JSON.stringify(payload) }),
-  updateProduct: (id, payload) => request(`/products/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
-  deleteProduct: (id) => request(`/products/${id}`, { method: 'DELETE' }),
-  getOrders: () => request('/orders'),
-  createOrder: (payload) => request('/orders', { method: 'POST', body: JSON.stringify(payload) }),
-  updateOrderStatus: (id, status) => request(`/orders/${id}`, { method: 'PUT', body: JSON.stringify({ status }) }),
-  deleteOrder: (id) => request(`/orders/${id}`, { method: 'DELETE' }),
+  register: (payload) =>
+    request(ENDPOINTS.REGISTER, { method: 'POST', body: JSON.stringify(payload) }),
+  login: (payload) =>
+    request(ENDPOINTS.LOGIN, { method: 'POST', body: JSON.stringify(payload) }),
+  getProducts: (search = '', category = '') =>
+    request(ENDPOINTS.PRODUCTS, {}, null, { search, category }),
+  createProduct: (payload) =>
+    request(ENDPOINTS.PRODUCTS, { method: 'POST', body: JSON.stringify(payload) }),
+  updateProduct: (id, payload) =>
+    request(ENDPOINTS.PRODUCTS, { method: 'PUT', body: JSON.stringify(payload) }, id),
+  deleteProduct: (id) =>
+    request(ENDPOINTS.PRODUCTS, { method: 'DELETE' }, id),
+  getOrders: () => request(ENDPOINTS.ORDERS),
+  createOrder: (payload) =>
+    request(ENDPOINTS.ORDERS, { method: 'POST', body: JSON.stringify(payload) }),
+  updateOrderStatus: (id, status) =>
+    request(ENDPOINTS.ORDERS, { method: 'PUT', body: JSON.stringify({ status }) }, id),
+  deleteOrder: (id) =>
+    request(ENDPOINTS.ORDERS, { method: 'DELETE' }, id),
 };
