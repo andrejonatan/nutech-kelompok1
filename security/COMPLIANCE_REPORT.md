@@ -98,3 +98,11 @@ covered\_lines: 189 | not\_covered\_lines: 0 | coverage: 100%
 
 10 tests, 10 passed, 0 warnings, 0 failures, 0 exceptions
 
+
+---
+## 7. Aktivasi Pre-Commit Hook Lokal
+```bash
+pip install pre-commit
+pre-commit install
+pre-commit run --all-files
+```
