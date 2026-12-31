@@ -57,11 +57,11 @@ export default function App() {
   };
 
   useEffect(() => {
-    loadProducts();
+    void loadProducts();
   }, [search, categoryFilter]);
 
   useEffect(() => {
-    loadOrders();
+    void loadOrders();
   }, [user]);
 
   const handleAuthSubmit = async (e) => {
